@@ -1,7 +1,7 @@
 import type { PluginButton, PluginButtonIconProps, PluginButtonRegistration, PluginClientContext } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/react-native";
 import { readCacheRpc, type CacheRead } from "../shared/cache";
-import { clockLabel, clockOf, clockTitle, isClaude, isLive, sessionIdOf, soonestWarm, type Clock, type PaseoAgent } from "./clock";
+import { clockLabel, clockOf, clockTitle, isClaude, isLive, sessionIdOf, summarize as summarizeClocks, urgencyOf, type Clock, type PaseoAgent, type WorkspaceClock } from "./clock";
 import type { WorkspaceClocks } from "./workspaces";
 
 // This plugin typechecks without the DOM library. Declare only what this module uses.
@@ -12,17 +12,28 @@ declare const console: { error(...args: unknown[]): void };
 type Pill = { agent: PaseoAgent; read?: CacheRead; handle: PluginButtonRegistration; shown: string };
 
 const WarmIcon = ({ size, color }: PluginButtonIconProps) => <Icon name="Clock" size={size} color={color} />;
+const SoonIcon = ({ size, theme }: PluginButtonIconProps) => <Icon name="Clock" size={size} color={theme.colors.statusWarning} />;
 const ColdIcon = ({ size, theme }: PluginButtonIconProps) => <Icon name="Clock" size={size} color={theme.colors.statusDanger} />;
+const LiveIcon = ({ size, theme }: PluginButtonIconProps) => <Icon name="Activity" size={size} color={theme.colors.statusSuccess} />;
+
+// Green while running, plain while warm, amber when close to expiry, red
+// when about to expire or cold.
+function iconOf(c: Clock) {
+  if (c.kind === "live") return LiveIcon;
+  if (c.kind !== "warm") return ColdIcon;
+  const urgency = urgencyOf(c.minutesLeft);
+  return urgency === "ok" ? WarmIcon : urgency === "soon" ? SoonIcon : ColdIcon;
+}
 
 function face(agent: PaseoAgent, read: CacheRead | undefined) {
   const c = clockOf(agent, read);
   const button = {
     title: clockTitle(c),
     label: clockLabel(c),
-    icon: c.kind === "cold" ? ColdIcon : WarmIcon,
+    icon: iconOf(c),
     visible: c.kind !== "hidden",
   } satisfies Partial<PluginButton>;
-  return { button, shown: `${c.kind}|${button.title}` };
+  return { button, shown: `${c.kind}|${button.title}|${c.kind === "warm" ? urgencyOf(c.minutesLeft) : ""}` };
 }
 
 // One composer pill per Claude agent, driven by the agent list subscription.
@@ -116,10 +127,10 @@ export function contributePills(client: PluginClientContext, workspaces: Workspa
       list.push(clockOf(agent, read, now));
       byWorkspace.set(agent.workspaceId, list);
     }
-    const next = new Map<string, number>();
+    const next = new Map<string, WorkspaceClock>();
     for (const [id, clocks] of byWorkspace) {
-      const min = soonestWarm(clocks);
-      if (min !== null) next.set(id, min);
+      const summary = summarizeClocks(clocks);
+      if (summary.live || summary.minutesLeft !== null) next.set(id, summary);
     }
     workspaces.set(next);
   };

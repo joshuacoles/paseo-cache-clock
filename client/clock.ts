@@ -8,6 +8,7 @@ export type { PaseoAgent };
 // reads "cold" where Claude Code shows a bare red clock.
 export type Clock =
   | { kind: "hidden" }
+  | { kind: "live" }
   | { kind: "warm"; minutesLeft: number }
   | { kind: "cold"; reason: "expired"; idleMs: number }
   | { kind: "cold"; reason: "compacted" | "model" };
@@ -21,9 +22,9 @@ export const sessionIdOf = (agent: PaseoAgent) =>
   agent.runtimeInfo?.sessionId ?? agent.persistence?.sessionId ?? null;
 
 export function clockOf(agent: PaseoAgent, read: CacheRead | undefined, now = Date.now()): Clock {
-  if (!read) return { kind: "hidden" };
   // A running turn rewrites the cache on every request.
-  if (isLive(agent)) return read === "compacted" ? { kind: "hidden" } : { kind: "warm", minutesLeft: read.ttlMs / 60_000 };
+  if (isLive(agent)) return { kind: "live" };
+  if (!read) return { kind: "hidden" };
   if (read === "compacted") return { kind: "cold", reason: "compacted" };
   // Caches are per model: after a model switch the next request starts cold.
   const model = agent.runtimeInfo?.model ?? agent.model;
@@ -34,11 +35,19 @@ export function clockOf(agent: PaseoAgent, read: CacheRead | undefined, now = Da
   return { kind: "cold", reason: "expired", idleMs: now - touched };
 }
 
-export const clockLabel = (c: Clock) => (c.kind === "warm" ? `${c.minutesLeft}m` : "cold");
+export const clockLabel = (c: Clock) => (c.kind === "warm" ? `${c.minutesLeft}m` : c.kind === "live" ? "live" : "cold");
+
+// How close a warm cache is to expiring.
+export const SOON_MINUTES = 20;
+export const CRITICAL_MINUTES = 10;
+export type Urgency = "ok" | "soon" | "critical";
+export const urgencyOf = (minutesLeft: number): Urgency =>
+  minutesLeft <= CRITICAL_MINUTES ? "critical" : minutesLeft <= SOON_MINUTES ? "soon" : "ok";
 
 // Hover text, worded as in Claude Code.
 export function clockTitle(c: Clock): string {
   if (c.kind === "warm") return `Prompt cache warm, about ${c.minutesLeft} min left.`;
+  if (c.kind === "live") return "Agent is running; each request refreshes the prompt cache.";
   if (c.kind === "hidden") return "Prompt cache clock";
   switch (c.reason) {
     case "compacted": return "Prompt cache does not cover the compacted conversation.";
@@ -54,11 +63,17 @@ function idle(ms: number): string {
   return h < 24 ? `${h}h ${m % 60}m` : `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
-// The soonest-expiring warm clock among a workspace's agents. Cold and
-// unknown clocks are left out, so a workspace whose agents are all cold
-// shows nothing.
-export function soonestWarm(clocks: Iterable<Clock>): number | null {
+// A workspace's summary: whether any agent is running, and the soonest-
+// expiring warm clock among its idle agents. Cold and unknown clocks are left
+// out, so a workspace whose agents are all cold and idle shows nothing.
+export type WorkspaceClock = { live: boolean; minutesLeft: number | null };
+
+export function summarize(clocks: Iterable<Clock>): WorkspaceClock {
+  let live = false;
   let min: number | null = null;
-  for (const c of clocks) if (c.kind === "warm" && (min === null || c.minutesLeft < min)) min = c.minutesLeft;
-  return min;
+  for (const c of clocks) {
+    if (c.kind === "live") live = true;
+    if (c.kind === "warm" && (min === null || c.minutesLeft < min)) min = c.minutesLeft;
+  }
+  return { live, minutesLeft: min };
 }

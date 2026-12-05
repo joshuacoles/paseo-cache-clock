@@ -15,7 +15,7 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --no-warnings test/transcript.test.ts"
+    "test": "node --experimental-strip-types --no-warnings test/transcript.test.ts && node --experimental-strip-types --no-warnings test/clock.test.ts"
   },
   "devDependencies": {
     "@getpaseo/client": "^0.19.1",

@@ -24,12 +24,15 @@ It mirrors the prompt cache clock in Claude Code's VS Code extension.
 
 | Pill | Meaning |
 | --- | --- |
+| Green pulse `live` | The agent is running; every request refreshes the cache. |
 | Clock `54m` | Warm. Minutes left before it expires. |
+| Amber clock `18m` | Warm, 20 minutes or less left. |
+| Red clock `8m` | Warm, 10 minutes or less left. |
 | Red clock `cold` | Expired, compacted, or the model changed. |
 
 Hover for details. Claude agents only.
 
-In the sidebar, each workspace shows its soonest-expiring warm clock (amber at 5 minutes or less). Workspaces whose agents are all cold show nothing. Toggle it from the sidebar's Show menu.
+In the sidebar, each workspace shows `live` while any of its agents is running, and the soonest-expiring warm clock among its idle agents, coloured the same way. Workspaces whose agents are all cold and idle show nothing. Toggle it from the sidebar's Show menu.
 
 ## How it stays accurate
 
