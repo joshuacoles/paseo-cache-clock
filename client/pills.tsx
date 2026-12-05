@@ -1,7 +1,8 @@
 import type { PluginButton, PluginButtonIconProps, PluginButtonRegistration, PluginClientContext } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/react-native";
 import { readCacheRpc, type CacheRead } from "../shared/cache";
-import { clockLabel, clockOf, clockTitle, isClaude, isLive, sessionIdOf, type PaseoAgent } from "./clock";
+import { clockLabel, clockOf, clockTitle, isClaude, isLive, sessionIdOf, soonestWarm, type Clock, type PaseoAgent } from "./clock";
+import type { WorkspaceClocks } from "./workspaces";
 
 // This plugin typechecks without the DOM library. Declare only what this module uses.
 declare function setInterval(handler: () => void, ms: number): number;
@@ -28,7 +29,7 @@ function face(agent: PaseoAgent, read: CacheRead | undefined) {
 // The cache only changes while a turn runs, so its state is read from the
 // daemon when a pill appears and each time a turn ends. A one-second tick
 // redraws the countdown locally.
-export function contributePills(client: PluginClientContext): () => void {
+export function contributePills(client: PluginClientContext, workspaces: WorkspaceClocks): () => void {
   const pills = new Map<string, Pill>();
   const lifetime = new AbortController();
 
@@ -105,7 +106,25 @@ export function contributePills(client: PluginClientContext): () => void {
       if (!lifetime.signal.aborted) console.error("cache-clock: agent subscription failed", error);
     });
 
-  const tick = setInterval(() => pills.forEach(draw), 1_000);
+  // The soonest warm clock per workspace, for the sidebar badge.
+  const summarize = () => {
+    const byWorkspace = new Map<string, Clock[]>();
+    const now = Date.now();
+    for (const { agent, read } of pills.values()) {
+      if (!agent.workspaceId) continue;
+      const list = byWorkspace.get(agent.workspaceId) ?? [];
+      list.push(clockOf(agent, read, now));
+      byWorkspace.set(agent.workspaceId, list);
+    }
+    const next = new Map<string, number>();
+    for (const [id, clocks] of byWorkspace) {
+      const min = soonestWarm(clocks);
+      if (min !== null) next.set(id, min);
+    }
+    workspaces.set(next);
+  };
+
+  const tick = setInterval(() => { pills.forEach(draw); summarize(); }, 1_000);
   return () => {
     lifetime.abort();
     clearInterval(tick);

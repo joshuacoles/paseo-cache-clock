@@ -1,7 +1,7 @@
-import type { PluginClientContext } from "@getpaseo/plugin/client";
+import type { PaseoAgent } from "@getpaseo/client";
 import type { CacheRead } from "../shared/cache";
 
-export type PaseoAgent = Exclude<Parameters<PluginClientContext["paseo"]["agents"]["ref"]>[0], string>;
+export type { PaseoAgent };
 
 // Mirrors Claude Code's own prompt cache clock: minutes left while warm, red
 // when cold, nothing when unknown. Paseo pills always carry text, so cold
@@ -52,4 +52,13 @@ function idle(ms: number): string {
   if (m < 60) return `${m}m`;
   const h = Math.floor(m / 60);
   return h < 24 ? `${h}h ${m % 60}m` : `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
+// The soonest-expiring warm clock among a workspace's agents. Cold and
+// unknown clocks are left out, so a workspace whose agents are all cold
+// shows nothing.
+export function soonestWarm(clocks: Iterable<Clock>): number | null {
+  let min: number | null = null;
+  for (const c of clocks) if (c.kind === "warm" && (min === null || c.minutesLeft < min)) min = c.minutesLeft;
+  return min;
 }

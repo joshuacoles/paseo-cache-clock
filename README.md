@@ -29,6 +29,8 @@ It mirrors the prompt cache clock in Claude Code's VS Code extension.
 
 Hover for details. Claude agents only.
 
+In the sidebar, each workspace shows its soonest-expiring warm clock (amber at 5 minutes or less). Workspaces whose agents are all cold show nothing. Toggle it from the sidebar's Show menu.
+
 ## How it stays accurate
 
 - **Cache lifetime**: read from the transcript. Claude Code records 5 min or 1 h per request.
